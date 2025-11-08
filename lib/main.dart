@@ -4,117 +4,80 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await Firebase.initializeApp();
-  } catch (e) {
-    // Initialization errors will be reported in the UI.
-  }
-  runApp(const LibraryApp());
+  await Firebase.initializeApp(); // Keep your existing Firebase connection
+  runApp(const ProductInventoryApp());
 }
 
-class LibraryApp extends StatelessWidget {
-  const LibraryApp({super.key});
+class ProductInventoryApp extends StatelessWidget {
+  const ProductInventoryApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Library Book Manager',
-      theme: ThemeData(primarySwatch: Colors.indigo),
-      home: const LibraryHomePage(),
+      title: 'Product Inventory',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        primarySwatch: Colors.indigo,
+        scaffoldBackgroundColor: Colors.grey[50],
+      ),
+      home: const ProductInventoryHome(),
     );
   }
 }
 
-class LibraryHomePage extends StatefulWidget {
-  const LibraryHomePage({super.key});
+class ProductInventoryHome extends StatefulWidget {
+  const ProductInventoryHome({super.key});
 
   @override
-  State<LibraryHomePage> createState() => _LibraryHomePageState();
+  State<ProductInventoryHome> createState() => _ProductInventoryHomeState();
 }
 
-class _LibraryHomePageState extends State<LibraryHomePage> {
+class _ProductInventoryHomeState extends State<ProductInventoryHome> {
   final _formKey = GlobalKey<FormState>();
-  final TextEditingController _titleController = TextEditingController();
-  final TextEditingController _authorController = TextEditingController();
-  final TextEditingController _copiesController = TextEditingController();
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _quantityController = TextEditingController();
+  final TextEditingController _priceController = TextEditingController();
 
-  bool _initError = false;
+  final CollectionReference _products =
+      FirebaseFirestore.instance.collection('products_details');
 
-  @override
-  void initState() {
-    super.initState();
-    // Basic check: if Firebase isn't initialized, attempts to use Firestore will fail at runtime.
-    // We keep a lightweight flag to show the user helpful instructions.
-    Firebase.apps.isEmpty ? _initError = true : _initError = false;
-  }
+  String _statusMessage = "";
 
-  Future<void> _addBook() async {
+  Future<void> _addProduct() async {
     if (!_formKey.currentState!.validate()) return;
-    final title = _titleController.text.trim();
-    final author = _authorController.text.trim();
-    final copies = int.tryParse(_copiesController.text.trim()) ?? 0;
 
-    final col = FirebaseFirestore.instance.collection('books');
-    await col.add({
-      'title': title,
-      'author': author,
-      'copies': copies,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
+    try {
+      await _products.add({
+        'name': _nameController.text.trim(),
+        'quantity': double.parse(_quantityController.text.trim()),
+        'price': double.parse(_priceController.text.trim()),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
 
-    _titleController.clear();
-    _authorController.clear();
-    _copiesController.clear();
+      _nameController.clear();
+      _quantityController.clear();
+      _priceController.clear();
 
-    if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Book added')));
+      setState(() => _statusMessage = "✅ Product added successfully!");
+    } catch (e) {
+      setState(() => _statusMessage = "❌ Error: $e");
     }
   }
 
-  Future<void> _deleteBook(String docId) async {
-    await FirebaseFirestore.instance.collection('books').doc(docId).delete();
-  }
-
-  @override
-  void dispose() {
-    _titleController.dispose();
-    _authorController.dispose();
-    _copiesController.dispose();
-    super.dispose();
+  Future<void> _deleteProduct(String docId) async {
+    await _products.doc(docId).delete();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_initError) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Library Book Manager')),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: const [
-                Icon(Icons.error_outline, size: 48, color: Colors.red),
-                SizedBox(height: 12),
-                Text(
-                  'Firebase is not initialized.\nPlease add your google-services.json (Android) or configure Firebase for your platform and restart the app.',
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    final booksCollection = FirebaseFirestore.instance.collection('books');
-
     return Scaffold(
-      appBar: AppBar(title: const Text('Library Book Manager')),
+      appBar: AppBar(
+        title: const Text("Products Info"),
+        backgroundColor: Colors.indigo,
+        elevation: 2,
+      ),
       body: Padding(
-        padding: const EdgeInsets.all(12.0),
+        padding: const EdgeInsets.all(16),
         child: Column(
           children: [
             Form(
@@ -122,176 +85,132 @@ class _LibraryHomePageState extends State<LibraryHomePage> {
               child: Column(
                 children: [
                   TextFormField(
-                    controller: _titleController,
-                    decoration: const InputDecoration(labelText: 'Book Title'),
-                    validator: (v) {
-                      if (v == null || v.trim().isEmpty)
-                        return 'Enter book title';
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: _authorController,
-                    decoration: const InputDecoration(labelText: 'Author'),
-                    validator: (v) {
-                      if (v == null || v.trim().isEmpty)
-                        return 'Enter author name';
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: _copiesController,
+                    controller: _nameController,
                     decoration: const InputDecoration(
-                      labelText: 'Number of copies',
+                      labelText: "Enter Product name",
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (v) =>
+                        (v == null || v.trim().isEmpty) ? "Enter name" : null,
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _quantityController,
+                    decoration: const InputDecoration(
+                      labelText: "Enter Quantity",
+                      border: OutlineInputBorder(),
                     ),
                     keyboardType: TextInputType.number,
-                    validator: (v) {
-                      if (v == null || v.trim().isEmpty)
-                        return 'Enter number of copies';
-                      final n = int.tryParse(v);
-                      if (n == null || n < 0)
-                        return 'Enter a valid non-negative integer';
-                      return null;
-                    },
+                    validator: (v) =>
+                        (v == null || v.trim().isEmpty) ? "Enter quantity" : null,
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _priceController,
+                    decoration: const InputDecoration(
+                      labelText: "Enter Price",
+                      border: OutlineInputBorder(),
+                    ),
+                    keyboardType: TextInputType.number,
+                    validator: (v) =>
+                        (v == null || v.trim().isEmpty) ? "Enter price" : null,
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      ElevatedButton.icon(
-                        onPressed: _addBook,
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add Book'),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.indigo,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(double.infinity, 48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      const SizedBox(width: 12),
-                      ElevatedButton.icon(
-                        onPressed: () {
-                          _titleController.clear();
-                          _authorController.clear();
-                          _copiesController.clear();
-                        },
-                        icon: const Icon(Icons.clear),
-                        label: const Text('Clear'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.grey[300],
-                          foregroundColor: Colors.black,
-                        ),
-                      ),
-                    ],
+                    ),
+                    onPressed: _addProduct,
+                    child: const Text(
+                      "Save Details",
+                      style: TextStyle(fontSize: 16),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _statusMessage,
+                    style: const TextStyle(color: Colors.black54),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-
-            // Live list of books
+            const SizedBox(height: 20),
             Expanded(
-              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: booksCollection.orderBy('title').snapshots(),
+              child: StreamBuilder<QuerySnapshot>(
+                stream: _products.orderBy('createdAt', descending: true).snapshots(),
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
-                    return Center(child: Text('Error: ${snapshot.error}'));
+                    return const Center(child: Text("Error loading data"));
                   }
-                  if (!snapshot.hasData) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
                     return const Center(child: CircularProgressIndicator());
                   }
 
-                  final docs = snapshot.data!.docs;
+                  final docs = snapshot.data?.docs ?? [];
 
-                  if (docs.isEmpty)
-                    return const Center(child: Text('No books yet'));
+                  if (docs.isEmpty) {
+                    return const Center(child: Text("No products found"));
+                  }
 
-                  return Column(
-                    children: [
-                      Expanded(
-                        child: ListView.builder(
-                          itemCount: docs.length,
-                          itemBuilder: (context, index) {
-                            final d = docs[index];
-                            final data = d.data();
-                            final title = data['title'] ?? '';
-                            final author = data['author'] ?? '';
-                            final copies = (data['copies'] is int)
-                                ? data['copies'] as int
-                                : (data['copies'] is double)
-                                ? (data['copies'] as double).toInt()
-                                : int.tryParse('${data['copies']}') ?? 0;
+                  return ListView.builder(
+                    itemCount: docs.length,
+                    itemBuilder: (context, index) {
+                      final data = docs[index].data() as Map<String, dynamic>;
+                      final name = data['name'] ?? 'Unnamed';
+                      final qty = data['quantity'] ?? 0;
+                      final price = data['price'] ?? 0;
 
-                            final isUnavailable = copies == 0;
-
-                            return Card(
-                              margin: const EdgeInsets.symmetric(vertical: 6),
-                              child: ListTile(
-                                title: Text('$title'),
-                                subtitle: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Author: $author'),
-                                    const SizedBox(height: 4),
-                                    Text('Copies Available: $copies'),
-                                    if (isUnavailable)
-                                      const SizedBox(height: 6),
-                                    if (isUnavailable)
-                                      const Text(
-                                        'Not Available – All Copies Issued',
-                                        style: TextStyle(
-                                          color: Colors.red,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                trailing: IconButton(
-                                  icon: const Icon(Icons.delete_outline),
-                                  onPressed: () async {
-                                    final ok = await showDialog<bool>(
-                                      context: context,
-                                      builder: (ctx) => AlertDialog(
-                                        title: const Text('Delete book'),
-                                        content: const Text(
-                                          'Delete this book from Firestore?',
-                                        ),
-                                        actions: [
-                                          TextButton(
-                                            onPressed: () =>
-                                                Navigator.of(ctx).pop(false),
-                                            child: const Text('Cancel'),
-                                          ),
-                                          TextButton(
-                                            onPressed: () =>
-                                                Navigator.of(ctx).pop(true),
-                                            child: const Text('Delete'),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                    if (ok == true) await _deleteBook(d.id);
-                                  },
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-
-                      // Total count
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.indigo[50],
+                      return Card(
+                        elevation: 3,
+                        shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: Text(
-                          'Total Books in Library: ${docs.length}',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
+                        margin: const EdgeInsets.symmetric(vertical: 6),
+                        child: ListTile(
+                          title: Text(name,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600)),
+                          subtitle: Text(
+                            "Quantity: $qty | Price: ₹$price",
+                            style: const TextStyle(color: Colors.black54),
+                          ),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.delete_outline,
+                                color: Colors.redAccent),
+                            onPressed: () async {
+                              final confirm = await showDialog<bool>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  title: const Text("Delete Product"),
+                                  content: const Text(
+                                      "Are you sure you want to delete this product?"),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.of(ctx).pop(false),
+                                      child: const Text("Cancel"),
+                                    ),
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.of(ctx).pop(true),
+                                      child: const Text("Delete"),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (confirm == true) {
+                                await _deleteProduct(docs[index].id);
+                              }
+                            },
                           ),
                         ),
-                      ),
-                    ],
+                      );
+                    },
                   );
                 },
               ),
